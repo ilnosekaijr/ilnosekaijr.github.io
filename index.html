@@ -228,7 +228,7 @@ function announce(t){
 let energy=0,heldAt=null,chargeNow=0,shot=0,duel=0,demo=false
 const attacks=['流星扣殺','全體回擊','黑洞逆轉','天雷反射','お前もかよ！']
 const outcomes=['今天的裘尼亞餅，從天而降。','五隻一起飛出去了。','自己的黑洞，自己回收。','原來雷會劈兩次。','球拍比他還大。']
-function resetHold(){heldAt=null;chargeNow=0;shot=0}
+function resetHold(){touchReset();heldAt=null;chargeNow=0;shot=0}
 function fighting(){return !$('#coach').checked&&!trial&&!showing}
 function hud(){
  const on=fighting()
@@ -356,7 +356,7 @@ function frame(t){
  if(showing){finale(t);requestAnimationFrame(frame);return}
 
  if(mode==='in'&&fighting()){
- if(id!==null&&heldAt===null){heldAt=t;sound("charge")}
+ if((id!==null||boostId!==null)&&heldAt===null){heldAt=t;sound("charge")}
  chargeNow=heldAt===null?0:clamp((t-heldAt)/620,0,1)
  }
  let dt=clamp(t-prev,0,50);prev=t
@@ -498,5 +498,66 @@ rect(31,291,778,7,white);for(let x of [24,802]){rect(x,286,14,62,dark);rect(x,28
  $('u').style.width=p*100+'%';$('#power').textContent=String(Math.floor(p*100)).padStart(3,'0')+'%';hud()
  requestAnimationFrame(frame)
 }
+let boostId=null,slideId=null
+const pad=document.createElement('div')
+pad.id='mobilePad'
+pad.innerHTML='<span></span><button type="button" id="boost">按住蓄力</button>'
+field.after(pad)
+const boost=$('#boost')
+const mobileStyle=document.createElement('style')
+mobileStyle.textContent=`
+#mobilePad{display:none}
+.touchUI:not(.home) #mobilePad{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:15px;font-size:14px}
+.touchUI #mobilePad+aside{margin-top:10px}
+.touchUI footer span:first-child{display:none}
+.touchUI #court,#boost{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none}
+#boost{flex:none;min-width:112px;min-height:58px;background:#b83d28}
+#boost.held{background:#eaff79;color:#173f38;box-shadow:inset 0 0 0 3px #173f38}
+`
+document.head.append(mobileStyle)
+function showTouch(){
+ main.classList.add('touchUI')
+ boost.hidden=$('#coach').checked
+ pad.firstElementChild.textContent=boost.hidden?'按住球場，放開發球。滑動自動接球。':'按住球場，放開發球。滑動接球，另一指可按住蓄力。'
+}
+if(navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches)showTouch()
+$('#manual').querySelector('h2').insertAdjacentHTML('afterend','<p>手機操作　按住球場，放開發球。對打時單指左右滑動就能普通回擊。想加力時，另一指按住球場下方的蓄力鍵直到接球。</p>')
+function dropBoost(){
+ if(boostId===null)return
+ boostId=null;boost.classList.remove('held')
+ heldAt=null;chargeNow=0;stopSound('charge')
+}
+function touchReset(){slideId=null;dropBoost()}
+function handleCourt(e){
+ if(e.pointerType==='mouse')return
+ if(e.type==='pointerdown')showTouch()
+ if(e.pointerId===id)return
+ if(e.type==='pointerdown'&&(mode==='ready'||mode==='idle')&&id===null)return
+ e.stopImmediatePropagation()
+ if(e.cancelable)e.preventDefault()
+ if(e.type==='pointerdown'&&slideId===null&&id===null&&!home&&!showing&&['in','out'].includes(mode)){
+  slideId=e.pointerId;field.setPointerCapture(slideId)
+ }
+ if(slideId!==e.pointerId)return
+ if(e.type==='pointermove'||e.type==='pointerdown')aim(e)
+ else slideId=null
+}
+for(const event of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'])field.addEventListener(event,handleCourt,true)
+boost.onpointerdown=e=>{
+ e.preventDefault()
+ if(home||showing||!fighting()||boostId!==null||!['in','out'].includes(mode))return
+ boostId=e.pointerId;boost.setPointerCapture(boostId);boost.classList.add('held')
+ if(mode==='in'){heldAt=performance.now();sound('charge')}
+}
+boost.onpointerup=boost.onpointercancel=boost.onlostpointercapture=e=>{if(e.pointerId===boostId)dropBoost()}
+boost.oncontextmenu=e=>e.preventDefault()
+window.addEventListener('blur',touchReset)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)touchReset()})
+$('#return').addEventListener('click',touchReset)
+function updatePad(){
+ if(main.classList.contains('touchUI'))showTouch()
+}
+$('#train').addEventListener('click',updatePad)
+$('#start').addEventListener('click',updatePad)
 requestAnimationFrame(frame)
 </script></html>
